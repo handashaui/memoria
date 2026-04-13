@@ -1,0 +1,34 @@
+# OS / editor noise
+.DS_Store
+
+# Python caches / local env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Raw personal/project data is local-only.
+raw/**
+!raw/
+!raw/md/
+!raw/json/
+!raw/assets/
+!raw/**/.gitkeep
+
+# Generated wiki pages and control files are local-only.
+wiki/**
+!wiki/
+!wiki/entities/
+!wiki/concepts/
+!wiki/projects/
+!wiki/timelines/
+!wiki/sources/
+!wiki/analyses/
+!wiki/**/.gitkeep
+
