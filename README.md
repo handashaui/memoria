@@ -1,139 +1,155 @@
 # Memoria
 
-Memoria is a local markdown/json to wiki knowledge compiler.
+Memoria V1 is a local markdown/json to wiki compiler.
 
-It is not a Day 1 RAG app. V1 keeps raw sources immutable, asks an LLM maintainer to compile them into an interlinked markdown wiki, then queries and lints the wiki as the durable knowledge layer.
+It has one job: read raw files, let an LLM plan wiki pages under a fixed skill/schema contract, and write markdown into `wiki/`. It is not a RAG app, not a chat API, and not a retrieval product.
 
 ```text
-raw sources  ->  wiki  ->  query / lint / browse
-      ^            ^
-      |            |
-   schema ---------|
+raw/*.md, raw/*.json
+        |
+        v
+agent/compiler.py
+        |
+        v
+tool/read.py  +  tool/write.py
+        |
+        v
+wiki/*.md
 ```
-
-## V1 Features
-
-V1 is a small but complete "data processing + human/AI wiki maintenance" loop:
-
-- Local data processing for `.md` and `.json` sources.
-- Source normalization into `raw/md/` and `raw/json/`.
-- Generated source pages for human/AI review.
-- Human-in-the-loop AI absorb workflow guided by `schema/AGENTS.md`.
-- Compiled wiki page types: sources, entities, concepts, projects, timelines, and analyses.
-- Deterministic rebuild of `_index.md` and `_backlinks.json`.
-- Simple local wiki search.
-- Wiki lint for broken links, missing schema fields, orphan pages, and unabsorbed sources.
-- Optional thin FastAPI shell for local search/ask experiments.
 
 ## V1 Scope
 
-- Ingest only `.md` and `.json` sources.
-- Keep raw sources in `raw/` as the source of truth.
-- Maintain compiled pages in `wiki/`.
-- Use `schema/AGENTS.md` as the LLM operating contract.
-- Rebuild `_index.md` and `_backlinks.json` deterministically.
-- Search the wiki first; open raw files only to verify source-level uncertainty.
-- Postpone embeddings, hybrid retrieval, software connectors, multimodal ingestion, and heavy agent orchestration to V2.
+- Input: local `.md` and `.json` files under `raw/`.
+- Runtime tools: only `read` and `write`.
+- Compiler rules: `skill/wikigenerate_skill.md`.
+- Structural schema and tests: `schema/wiki.md` and `schema/tests/`.
+- Output: markdown wiki pages under `wiki/`.
+- Checks: `wiki/index.md` exists, every raw source is referenced, source/concept pages exist, wikilinks resolve, duplicate titles are reported.
 
-## Repository Structure
+Out of scope for V1:
+
+- Interactive Q&A UX.
+- FastAPI or app server.
+- Embeddings or vector retrieval.
+- External data connectors.
+- Multimodal ingestion.
+- Multi-agent orchestration.
+
+## Structure
 
 ```text
-memoria/
+Memoria/
 ├── raw/
 │   ├── md/
 │   ├── json/
 │   └── assets/
 ├── wiki/
-│   ├── entities/
+│   ├── sources/
 │   ├── concepts/
+│   ├── entities/
 │   ├── projects/
 │   ├── timelines/
-│   ├── sources/
 │   ├── analyses/
-│   ├── _index.md
-│   ├── _log.md
-│   └── _backlinks.json
+│   └── index.md
+├── agent/
+│   ├── compiler.py
+│   └── llm.py
+├── tool/
+│   ├── read.py
+│   └── write.py
+├── skill/
+│   └── wikigenerate_skill.md
 ├── schema/
-│   ├── AGENTS.md
-│   └── page_templates/
-├── tools/
-│   ├── ingest.py
-│   ├── search.py
-│   ├── rebuild_index.py
-│   └── lint.py
-├── app/
-│   └── api.py
+│   ├── wiki.md
+│   └── tests/
+├── cli/
+│   └── compile_wiki.py
 └── README.md
 ```
 
-## Core Commands
+## Runtime Tools
 
-Ingest a new source:
+The compiler exposes exactly two runtime tools to the LLM loop.
 
-```bash
-python tools/ingest.py raw/md/memoria-v1-architecture.md
-```
+`read` can:
 
-Search the compiled wiki:
+- Read a file.
+- List a directory.
+- Read an existing wiki page by path, title, or alias.
 
-```bash
-python tools/search.py "What is Memoria V1?"
-```
+`write` can:
 
-Rebuild index and backlinks:
+- `create`
+- `overwrite`
+- `append`
+- `replace_section`
 
-```bash
-python tools/rebuild_index.py
-```
+All writes are constrained to `wiki/`.
 
-Lint wiki health:
-
-```bash
-python tools/lint.py
-```
-
-Run the optional thin API:
+Inspect the schemas:
 
 ```bash
-python -m pip install fastapi uvicorn pydantic
-python -m uvicorn app.api:app --reload
+python cli/compile_wiki.py --print-tool-schemas
 ```
 
-## Workflow
+## Compile Flow
 
-1. Add `.md` or `.json` files under `raw/`, or pass an external file to `tools/ingest.py`.
-2. `tools/ingest.py` creates a source page in `wiki/sources/`.
-3. The LLM maintainer reads `schema/AGENTS.md`, absorbs the source, and updates affected wiki pages.
-4. Run `tools/rebuild_index.py` to refresh `_index.md` and `_backlinks.json`.
-5. Run `tools/lint.py` to catch missing links, orphan pages, schema gaps, and unabsorbed sources.
-6. Query from the wiki. Save durable answers as `wiki/analyses/*.md`.
+1. Put source files under `raw/md/` or `raw/json/`.
+2. Run the compiler.
+3. The compiler reads raw sources with `read`.
+4. The LLM follows `skill/wikigenerate_skill.md` and returns JSON write actions.
+5. The compiler writes wiki pages with `write`.
+6. The compiler runs structural checks and at most one repair round by default.
 
-## Page Types
+Run:
+
+```bash
+MEMORIA_LLM_MODEL=<model> MEMORIA_LLM_API_KEY=<key> python cli/compile_wiki.py
+```
+
+Optional flags:
+
+```bash
+python cli/compile_wiki.py --max-rounds 2 --repair-rounds 1 --json
+```
+
+## Tests
+
+Run compiler tests:
+
+```bash
+python -B -m unittest discover -s schema/tests
+```
+
+## Wiki Page Types
 
 - `source`: one page per raw source.
-- `entity`: people, tools, organizations, places, named objects.
-- `concept`: abstract ideas and recurring themes.
-- `project`: named projects and product directions.
+- `concept`: durable ideas, themes, methods, or patterns.
+- `entity`: named people, organizations, products, places, tools, or objects.
+- `project`: named projects or product directions.
 - `timeline`: chronological histories.
-- `analysis`: synthesized answers worth keeping.
+- `analysis`: durable synthesized answers only when already grounded in source material.
 
-Every page uses frontmatter with `title`, `type`, `aliases`, `created`, `updated`, `sources`, `related`, and `tags`.
+Each page uses frontmatter with:
 
-## Current Status
+```yaml
+---
+title: Page Title
+type: concept
+aliases: []
+created: 2026-04-17
+updated: 2026-04-17
+sources:
+  - raw/md/example.md
+related:
+  - "[[Related Page]]"
+tags:
+  - concept
+---
+```
 
-The V1 compiled-wiki loop is scaffolded:
+## Data Policy
 
-- Root `raw/`, `wiki/`, and `schema/` layout.
-- LLM maintainer rules in `schema/AGENTS.md`.
-- Page templates for the main wiki types.
-- Deterministic ingest, search, rebuild, and lint tools.
-- Starter Memoria project/concept/source pages.
-- Optional FastAPI shell over wiki search.
+Raw sources and generated wiki pages are local data.
 
-## Data Privacy
-
-This repository is configured to keep personal/project data local:
-
-- `raw/**` is ignored except empty `.gitkeep` placeholders.
-- `wiki/**` is ignored except empty `.gitkeep` placeholders.
-- Generated wiki pages, raw notes, `_index.md`, `_backlinks.json`, and `_log.md` should not be committed.
+The repository keeps only placeholders for `raw/` and `wiki/` in git. Raw sources, `wiki/index.md`, and compiled wiki pages should stay local.

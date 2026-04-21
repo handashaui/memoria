@@ -1,5 +1,6 @@
 # OS / editor noise
 .DS_Store
+.vscode/
 
 # Python caches / local env
 __pycache__/
@@ -32,3 +33,5 @@ wiki/**
 !wiki/analyses/
 !wiki/**/.gitkeep
 
+# Local compile/run reports
+memoria-*-run.json
